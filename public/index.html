@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoSense IoT • Monitoreo Ambiental ESP32</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="bg-canvas"></div>
+    <div class="bg-overlay"></div>
+
+    <div class="app-shell">
+        <header class="topbar">
+            <div class="brand-group">
+                <div class="brand-logo">
+                    <span class="logo-badge">⚡</span>
+                    <span class="brand-name">EcoSense<span class="dot">.</span></span>
+                </div>
+                <div class="search-pill">
+                    <span class="search-icon"></span>
+                    <span>Nodo: <strong>ESP32_001</strong> • Pachuca, Hgo.</span>
+                </div>
+            </div>
+
+            <div class="top-actions">
+                <div class="control-pills">
+                    <button onclick="fetchData()" class="pill-btn" title="Actualizar ahora">↻ Actualizar</button>
+                    <button onclick="startAutoRefresh()" id="btnAutoOn" class="pill-btn pill-active">▶ Auto (5s)</button>
+                    <button onclick="stopAutoRefresh()" id="btnAutoOff" class="pill-btn">⏹ Pausar</button>
+                </div>
+
+                <div class="status-badge" id="status">
+                    <span class="status-dot offline"></span>
+                    <span>Dispositivo Offline</span>
+                </div>
+
+                <div class="user-chip">
+                    <div class="avatar">LM</div>
+                    <div class="user-meta">
+                        <span class="user-name">Luis M.</span>
+                        <span class="user-role">ISC • 21200613</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="dashboard-grid">
+            <section class="left-column">
+                <div class="spatial-viewport">
+                    <div class="side-rail">
+                        <button class="rail-icon active" data-metric="all" onclick="selectMetricView('all')" title="Vista General">⊞</button>
+                        <button class="rail-icon" data-metric="temperature" onclick="selectMetricView('temperature')" title="Temperatura">🌡️</button>
+                        <button class="rail-icon" data-metric="humidity" onclick="selectMetricView('humidity')" title="Humedad">💧</button>
+                        <button class="rail-icon" data-metric="light" onclick="selectMetricView('light')" title="Luminosidad">☀️</button>
+                    </div>
+
+                    <div class="map-pin pin-1">
+                        <span class="pin-dot"></span>
+                        <span class="pin-label"><strong>DHT22</strong> • Activo (GPIO 4)</span>
+                    </div>
+
+                    <div class="map-pin pin-2">
+                        <span class="pin-dot"></span>
+                        <span class="pin-label"><strong>LDR</strong> • Analógico (GPIO 32)</span>
+                    </div>
+
+                    <div class="map-pin pin-alert" id="alertPin">
+                        <span>⚠</span>
+                        <span id="alertPinText">Esperando telemetría...</span>
+                    </div>
+
+                    <div class="layer-pills">
+                        <span class="layer-tag active">ESP32-S</span>
+                        <span class="layer-tag">HTTP POST</span>
+                        <span class="layer-tag">JSON</span>
+                        <span class="layer-tag">3.3V Logic</span>
+                    </div>
+                </div>
+
+                <div class="bottom-analytics">
+                    <div class="glass-card mix-card">
+                        <div class="card-head">
+                            <div>
+                                <h3>Balance Ambiental</h3>
+                                <p class="subtitle">Lectura instantánea normalizada</p>
+                            </div>
+                        </div>
+                        <div class="mix-content">
+                            <div class="donut-wrapper">
+                                <svg viewBox="0 0 120 120" class="donut-svg">
+                                    <circle cx="60" cy="60" r="46" class="ring-bg"></circle>
+                                    <circle cx="60" cy="60" r="46" class="ring-temp" id="ringTemp"></circle>
+                                    <circle cx="60" cy="60" r="35" class="ring-hum" id="ringHum"></circle>
+                                </svg>
+                                <div class="donut-center">
+                                    <span class="donut-big" id="centerTemp">--°</span>
+                                    <span class="donut-sub">AMBIENTE</span>
+                                </div>
+                            </div>
+                            <div class="mix-legend">
+                                <div class="legend-item">
+                                    <span class="dot-ind lime"></span>
+                                    <div>
+                                        <span class="leg-title">Temperatura</span>
+                                        <strong id="legTemp">-- °C</strong>
+                                    </div>
+                                </div>
+                                <div class="legend-item">
+                                    <span class="dot-ind emerald"></span>
+                                    <div>
+                                        <span class="leg-title">Humedad Rel.</span>
+                                        <strong id="legHum">-- %</strong>
+                                    </div>
+                                </div>
+                                <div class="legend-item">
+                                    <span class="dot-ind teal"></span>
+                                    <div>
+                                        <span class="leg-title">Luz Ambiental</span>
+                                        <strong id="legLight">-- %</strong>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="glass-card chart-card">
+                        <div class="card-head">
+                            <div>
+                                <h3 id="chartTitle">Tendencia Histórica</h3>
+                                <p class="subtitle" id="chartSubtitle">Últimas 12 muestras recibidas del ESP32</p>
+                            </div>
+                            <span class="badge-pill" id="sampleCount">0 muestras</span>
+                        </div>
+                        <div class="bar-chart-area" id="barChart"></div>
+                    </div>
+                </div>
+            </section>
+
+            <aside class="right-column">
+                <div class="glass-card overview-panel">
+                    <div class="card-head">
+                        <h2>Telemetría en Vivo</h2>
+                        <span class="corner-btn">↗</span>
+                    </div>
+
+                    <div class="kpi-grid">
+                        <div class="kpi-box" id="kpiTemp">
+                            <div class="kpi-top">
+                                <span class="kpi-title">Temperatura</span>
+                                <span class="kpi-icon">🌡️</span>
+                            </div>
+                            <div class="kpi-main">
+                                <span class="kpi-val" id="temperature">--</span>
+                                <span class="kpi-unit">°C</span>
+                                <span class="tag-pill lime" id="tempTag">Normal</span>
+                            </div>
+                        </div>
+
+                        <div class="kpi-box" id="kpiHum">
+                            <div class="kpi-top">
+                                <span class="kpi-title">Humedad</span>
+                                <span class="kpi-icon">💧</span>
+                            </div>
+                            <div class="kpi-main">
+                                <span class="kpi-val" id="humidity">--</span>
+                                <span class="kpi-unit">%</span>
+                                <span class="tag-pill olive" id="humTag">Óptima</span>
+                            </div>
+                        </div>
+
+                        <div class="kpi-box">
+                            <div class="kpi-top">
+                                <span class="kpi-title">Último Paquete</span>
+                                <span class="kpi-icon">📡</span>
+                            </div>
+                            <div class="kpi-main">
+                                <span class="kpi-val time-val" id="lastUpdate">--:--:--</span>
+                            </div>
+                            <span class="tag-pill lime-soft">Intervalo 5s</span>
+                        </div>
+
+                        <div class="kpi-box gauge-box" id="kpiLight">
+                            <div class="kpi-top">
+                                <span class="kpi-title">Luz Ambiental</span>
+                                <span class="kpi-icon">☀️</span>
+                            </div>
+                            <div class="gauge-wrap">
+                                <svg viewBox="0 0 120 70" class="gauge-svg">
+                                    <path d="M 15 60 A 45 45 0 0 1 105 60" class="gauge-track" />
+                                    <path d="M 15 60 A 45 45 0 0 1 105 60" class="gauge-fill" id="lightGauge" />
+                                </svg>
+                                <div class="gauge-text">
+                                    <span class="gauge-num" id="light">--%</span>
+                                    <span class="gauge-sub">SENSOR LDR</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="hardware-strip">
+                        <div class="hw-left">
+                            <span class="hw-code">Nodo ESP32 • Endpoint /api/data</span>
+                            <strong>DHT22 + Fotoresistencia 10kΩ</strong>
+                            <span class="hw-sub">Sensores activos 2/2</span>
+                        </div>
+                        <div class="hw-right">
+                            <div class="avatar sm">IO</div>
+                            <div>
+                                <span class="hw-role">Protocolo</span>
+                                <strong>HTTP JSON</strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="recent-logs">
+                        <h3>Registros Recientes</h3>
+                        <div class="history-list" id="historyList">
+                            <div class="empty-msg">Esperando datos del microcontrolador...</div>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
